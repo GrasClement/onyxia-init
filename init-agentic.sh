@@ -79,7 +79,15 @@ git config --global push.autoSetupRemote true
 # Outils de travail
 # ---------------------------------------------------------------------------
 # gh (paquet Ubuntu) ; authentifié sans login par le jeton Git d'Onyxia (Mon compte > Git)
-command -v gh >/dev/null || { apt-get update -qq && apt-get install -y -qq gh; } || echo "WARN: échec install gh"
+if ! command -v gh >/dev/null; then
+    export DEBIAN_FRONTEND=noninteractive
+    for _ in 1 2; do
+        apt-get update >/tmp/gh_install.log 2>&1
+        apt-get install -y gh >>/tmp/gh_install.log 2>&1 && break
+        sleep 10
+    done
+    command -v gh >/dev/null || echo "WARN: échec install gh, voir /tmp/gh_install.log"
+fi
 BASHRC="${HOME}/.bashrc"
 ajouter_bashrc() {  # $1 = motif déjà présent ?, $2 = ligne à ajouter (idempotent)
     grep -qF -- "$1" "$BASHRC" 2>/dev/null || echo "$2" >> "$BASHRC"
