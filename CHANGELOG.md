@@ -1,0 +1,41 @@
+# Changelog
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** `init.sh` no longer names a configuration repository. Set
+  `INIT_CONFIG_REPO` (and optionally `INIT_CONFIG_DIR`, `INIT_CONFIG_INSTALL`) in the
+  service's init arguments or environment, otherwise the step is skipped.
+- **Breaking:** `uv sync` runs only in the directories listed in `INIT_UV_SYNC_DIRS`,
+  with `--locked`, and reports failures. It used to run in every project of `~/work`.
+- Settings defaults fill absent keys only; existing values, nested ones included, are kept.
+- `GH_TOKEN` and `PATH` come from `~/.config/onyxia-init/env.sh`, sourced at the top of
+  `~/.bashrc`; a stored `gh auth login` wins over the injected token.
+- uv is installed with its official installer instead of pip; the uv and Claude Code
+  installers are downloaded to a file before running and accept a pinned version.
+- Messages, comments and README are in English.
+
+### Added
+
+- `--dry-run`, `--strict`, `--only`, `--skip`, `--help` and `INIT_NAME=VALUE` arguments.
+- `claude-link` step: links `~/.claude` and `~/.claude.json` into `INIT_CLAUDE_PERSIST_DIR`.
+- Warning count in the last line; exit 1 with `--strict`.
+- Test suite with stubs (`tests/`), public-repository guard, CI workflow.
+- `AGENTS.md`, `ROADMAP.md`, ADR 0001.
+
+### Fixed
+
+- The whole home directory, persistent volume included, is no longer `chown -R`-ed at
+  each start: as root, only the files written by the script change owner.
+- The script is parsed completely before it runs and child commands no longer read its
+  stdin, so a truncated download or a prompting command cannot derail it.
+- A failed `gh` installation no longer breaks every new shell (guarded completion line).
+- A settings file with comments is left untouched, without a leftover temporary file.
+- Distinct messages for a failed clone, a missing installer and a failing installer.
+
+### Removed
+
+- Hardcoded account and repository names.
