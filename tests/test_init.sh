@@ -1,5 +1,6 @@
 #!/bin/bash
 # Tests of init.sh against stubs, in a throwaway HOME.
+# shellcheck disable=SC2016  # snippets for other shells are single-quoted on purpose
 set -u
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
@@ -97,7 +98,6 @@ test_config_repo() {
     sandbox "${ALL_STUBS[@]}"
     origin="$SB/origin"
     in_sandbox git init -q "$origin"
-    # shellcheck disable=SC2016
     echo 'touch "$HOME/installed"' >"$origin/install.sh"
     in_sandbox git -C "$origin" add install.sh
     in_sandbox git -C "$origin" -c user.name=t -c user.email=t commit -qm init
