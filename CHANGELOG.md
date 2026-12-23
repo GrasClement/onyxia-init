@@ -26,6 +26,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Test suite with stubs (`tests/`), public-repository guard, CI workflow.
 - `AGENTS.md`, `ROADMAP.md`, ADR 0001.
 
+- `doctor.sh`: read-only check of a pod, exit status is the number of failed checks.
+- `restore-data.sh`: S3 restore with the aws CLI, dry run by default, never deletes,
+  prints object count and size on both sides.
+- `register-mcp.sh`: idempotent MCP server registration.
+- `install-grobid.sh`: GROBID 0.9.1 with a JDK 21 under an explicit prefix, including
+  the executable bits of `pdfalto` and the native libraries. ADR 0002.
+
 ### Fixed
 
 - The whole home directory, persistent volume included, is no longer `chown -R`-ed at
