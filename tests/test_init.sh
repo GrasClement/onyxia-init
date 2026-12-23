@@ -164,7 +164,9 @@ test_claude_link() {
     echo fresh >"$SB/home/.claude/note"
     out="$(in_sandbox STUB_PGREP_RC=0 INIT_CLAUDE_PERSIST_DIR="$persist" bash "$INIT" --only claude-link 2>&1)"
     assert_contains "$out" "claude is running" "refuses to move under a running claude"
-    [ -d "$SB/home/.claude" ] && [ ! -L "$SB/home/.claude" ] || fail ".claude moved under a running claude"
+    if [ ! -d "$SB/home/.claude" ] || [ -L "$SB/home/.claude" ]; then
+        fail ".claude moved under a running claude"
+    fi
     in_sandbox INIT_CLAUDE_PERSIST_DIR="$persist" bash "$INIT" --only claude-link --strict >/dev/null 2>&1
     assert_eq "$(cat "$SB/home/.claude/note")" memory "persisted content wins"
     assert_eq "$(cat "$SB"/home/.claude.bak-*/note)" fresh "local content kept as a backup"
