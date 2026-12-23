@@ -83,7 +83,8 @@ install_jdk() {
         echo "JDK: present in $JDK_HOME"
         return 0
     fi
-    run mkdir -p "$JDK_HOME" &&
+    # JDK_HOME may lie outside the prefix, where the archive is downloaded.
+    run mkdir -p "$GROBID_PREFIX" "$JDK_HOME" &&
         run curl -fsSL --retry 2 -o "$archive" "$JDK_URL" &&
         run tar -xzf "$archive" -C "$JDK_HOME" --strip-components=1 &&
         run rm -f "$archive" &&

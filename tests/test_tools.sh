@@ -167,6 +167,12 @@ test_grobid_install() {
     in_sandbox "${vars[@]}" bash "$REPO_DIR/install-grobid.sh" install >/dev/null 2>&1
     assert_eq "$?" 0 "second install"
     assert_not_called '^curl'
+
+    # A JDK outside the prefix, with a prefix that does not exist yet.
+    out="$(in_sandbox "${vars[@]}" GROBID_PREFIX="$SB/home/opt2" JDK_HOME="$SB/home/jdk" \
+        bash "$REPO_DIR/install-grobid.sh" install 2>&1)"
+    assert_eq "$?" 0 "install with JDK_HOME outside the prefix: $out"
+    [ -x "$SB/home/jdk/bin/java" ] || fail "JDK not installed in JDK_HOME"
 }
 
 test_grobid_status_and_start_guard() {
