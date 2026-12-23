@@ -7,7 +7,7 @@
 # tokens stay in the variables the platform injects.
 #
 # Usage: init.sh [--dry-run] [--strict] [--only STEPS] [--skip STEPS] [INIT_NAME=VALUE ...]
-# See --help for the steps and variables.
+# See --help for the profiles, steps and variables.
 set -uo pipefail
 
 usage() {
@@ -21,6 +21,12 @@ Usage: init.sh [--dry-run] [--strict] [--only STEPS] [--skip STEPS] [INIT_NAME=V
   INIT_NAME=VALUE  same as exporting the variable; values cannot contain spaces
                    when they come from the Onyxia "init script arguments" field
 
+Profiles (INIT_PROFILE, default: claude) choose the steps; --only and --skip
+then narrow that list:
+  none     dev tools only: settings extensions uv git gh shell-env uv-sync ownership
+  claude   none + claude claude-link config-repo
+  albert   none + opencode albert albert-vscode
+
 Steps, in order:
   settings     code-server user settings: defaults fill absent keys only
   extensions   code-server extensions            INIT_EXTENSIONS (space-separated ids)
@@ -31,6 +37,10 @@ Steps, in order:
   claude       install Claude Code when missing  INIT_CLAUDE_VERSION
   claude-link  link ~/.claude and ~/.claude.json into INIT_CLAUDE_PERSIST_DIR
   config-repo  clone INIT_CONFIG_REPO into INIT_CONFIG_DIR, run INIT_CONFIG_INSTALL
+  opencode     install OpenCode when missing     INIT_OPENCODE_VERSION
+  albert       OpenCode provider for Albert API  ALBERT_API_KEY (read from the
+               environment, never written), INIT_ALBERT_MODEL, INIT_ALBERT_BASE_URL
+  albert-vscode  OpenCode extension for code-server  INIT_ALBERT_VSCODE=1
   uv-sync      uv sync --locked in each of INIT_UV_SYNC_DIRS (colon-separated)
   ownership    as root only: give the files written here back to $USERNAME
 
@@ -38,7 +48,10 @@ Steps whose variable is unset are skipped.
 EOF
 }
 
-STEPS="settings extensions uv git gh shell-env claude claude-link config-repo uv-sync ownership"
+STEPS="settings extensions uv git gh shell-env claude claude-link config-repo opencode albert albert-vscode uv-sync ownership"
+COMMON_STEPS="settings extensions uv git gh shell-env uv-sync ownership"
+PROFILE="${INIT_PROFILE:-claude}"
+PROFILE_STEPS=""
 DRY_RUN="${INIT_DRY_RUN:-0}"
 STRICT=0
 ONLY=""
@@ -89,8 +102,32 @@ as_root() {
     fi
 }
 
+# profile_steps NAME: the steps of a profile, in STEPS order; fails for an unknown name.
+profile_steps() {
+    local extra step out=""
+    case "$1" in
+        none) extra="" ;;
+        claude) extra="claude claude-link config-repo" ;;
+        albert) extra="opencode albert albert-vscode" ;;
+        *) return 1 ;;
+    esac
+    for step in $STEPS; do
+        case " $COMMON_STEPS $extra " in *" $step "*) out="$out $step" ;; esac
+    done
+    echo "${out# }"
+}
+
+in_profile() {
+    case " $PROFILE_STEPS " in *" $1 "*) return 0 ;; esac
+    return 1
+}
+
 want() {
     case ",$SKIP," in *",$1,"*) return 1 ;; esac
+    if ! in_profile "$1"; then
+        case ",$ONLY," in *",$1,"*) skip "$1: not part of profile $PROFILE" ;; esac
+        return 1
+    fi
     [ -z "$ONLY" ] && return 0
     case ",$ONLY," in *",$1,"*) return 0 ;; esac
     return 1
@@ -205,7 +242,9 @@ JSON
 
 step_extensions() {
     local installed ext failed=0
-    local wanted="${INIT_EXTENSIONS:-charliermarsh.ruff detachhead.basedpyright christian-kohler.path-intellisense ms-python.python ms-toolsai.jupyter tamasfe.even-better-toml vscode-icons-team.vscode-icons yzhang.markdown-all-in-one bierner.markdown-mermaid anthropic.claude-code}"
+    local defaults="charliermarsh.ruff detachhead.basedpyright christian-kohler.path-intellisense ms-python.python ms-toolsai.jupyter tamasfe.even-better-toml vscode-icons-team.vscode-icons yzhang.markdown-all-in-one bierner.markdown-mermaid"
+    [ "$PROFILE" = claude ] && defaults="$defaults anthropic.claude-code"
+    local wanted="${INIT_EXTENSIONS:-$defaults}"
     if ! command -v code-server >/dev/null; then
         skip "extensions: code-server not found"
         return
@@ -299,6 +338,13 @@ case ":${PATH}:" in
     *":${HOME}/.local/bin:"*) ;;
     *) export PATH="${HOME}/.local/bin:${PATH}" ;;
 esac
+# OpenCode installs itself there (albert profile).
+if [ -d "${HOME}/.opencode/bin" ]; then
+    case ":${PATH}:" in
+        *":${HOME}/.opencode/bin:"*) ;;
+        *) export PATH="${HOME}/.opencode/bin:${PATH}" ;;
+    esac
+fi
 # gh without 'gh auth login': reuse the Git token injected by the platform,
 # unless GH_TOKEN is already set or a gh login is stored (a stored login wins).
 if [ -z "${GH_TOKEN:-}" ] && [ -n "${GIT_PERSONAL_ACCESS_TOKEN:-}" ] &&
@@ -431,6 +477,100 @@ step_config_repo() {
     fi
 }
 
+step_opencode() {
+    local args=(--no-modify-path)
+    if command -v opencode >/dev/null; then
+        ok "opencode: present"
+        return
+    fi
+    # PATH is set by env.sh (shell-env step), so the installer must not edit ~/.bashrc.
+    [ -n "${INIT_OPENCODE_VERSION:-}" ] && args+=(--version "$INIT_OPENCODE_VERSION")
+    if fetch_run "https://opencode.ai/v2/install" bash "${args[@]}"; then
+        ok "opencode: installed"
+    else
+        warn "opencode: installation failed"
+    fi
+}
+
+# OpenCode configuration for Albert API. The key is never written: the provider
+# names the variable ("env") and OpenCode reads it at run time.
+step_albert() {
+    local dir="${HOME}/.config/opencode"
+    local file="${dir}/opencode.json"
+    local base="${INIT_ALBERT_BASE_URL:-https://albert.api.etalab.gouv.fr/v1}"
+    local model="${INIT_ALBERT_MODEL:-deepseek-v4-flash}"
+    local defaults tmp
+    if [ -z "${ALBERT_API_KEY:-}" ]; then
+        skip "albert: ALBERT_API_KEY is not set: add it to the service environment (a Vault secret), then re-run; OpenCode has no Albert provider"
+        return
+    fi
+    if ! command -v jq >/dev/null; then
+        warn "albert: jq not found, $file not written"
+        return
+    fi
+    # shellcheck disable=SC2016  # jq variables, not shell ones
+    defaults="$(jq -n --arg base "$base" --arg model "$model" '{
+        "$schema": "https://opencode.ai/config.json",
+        model: ("albert/" + $model),
+        providers: {albert: {
+            name: "Albert API",
+            env: ["ALBERT_API_KEY"],
+            package: "@opencode/ai/providers/openai-compatible",
+            settings: {baseURL: $base},
+            models: ({($model): {}} + {
+                "deepseek-v4-flash": {name: "DeepSeek V4 Flash (Albert)", limit: {context: 131072, output: 32768}},
+                "gpt-oss-120b": {name: "gpt-oss 120B (Albert)", limit: {context: 131072, output: 32768}}
+            })
+        }}
+    }')" || {
+        warn "albert: could not build the configuration"
+        return
+    }
+    if is_dry; then
+        echo "[init] DRY-RUN: fill absent keys of $file (mode 600) with the Albert provider, model albert/$model"
+        return
+    fi
+    mkdir -p "$dir"
+    CHOWN_PATHS+=("${HOME}/.config" "$dir" "$file")
+    [ -s "$file" ] || (umask 077 && echo "{}" >"$file")
+    chmod 600 "$file"
+    tmp="$(mktemp)" || {
+        warn "albert: mktemp failed"
+        return
+    }
+    # Existing values win, as for the code-server settings.
+    if jq --argjson defaults "$defaults" '$defaults * .' "$file" >"$tmp" 2>/dev/null; then
+        if cmp -s "$tmp" "$file"; then
+            ok "albert: $file already up to date"
+        else
+            cat "$tmp" >"$file"
+            ok "albert: provider written to $file"
+        fi
+    else
+        warn "albert: $file is not plain JSON (comments?), left untouched"
+    fi
+    rm -f "$tmp"
+}
+
+step_albert_vscode() {
+    local ext="${INIT_ALBERT_VSCODE_EXTENSION:-sst-dev.opencode}"
+    if [ "${INIT_ALBERT_VSCODE:-0}" != 1 ]; then
+        skip "albert-vscode: INIT_ALBERT_VSCODE is not 1"
+        return
+    fi
+    if ! command -v code-server >/dev/null; then
+        skip "albert-vscode: code-server not found"
+        return
+    fi
+    if grep -qixF -- "$ext" <<<"$(code-server --list-extensions 2>/dev/null </dev/null || true)"; then
+        ok "albert-vscode: $ext present"
+    elif as_user code-server --install-extension "$ext"; then
+        is_dry || ok "albert-vscode: $ext installed"
+    else
+        warn "albert-vscode: could not install $ext"
+    fi
+}
+
 step_uv_sync() {
     local dirs="${INIT_UV_SYNC_DIRS:-}"
     local dir
@@ -506,6 +646,11 @@ main() {
     done
     check_step_names "$ONLY"
     check_step_names "$SKIP"
+    PROFILE="${INIT_PROFILE:-claude}"
+    PROFILE_STEPS="$(profile_steps "$PROFILE")" || {
+        echo "init.sh: unknown profile '$PROFILE' (profiles: none claude albert)" >&2
+        exit 2
+    }
 
     # As root, files must land in the service user's home and belong to that user.
     if is_root; then
@@ -520,8 +665,9 @@ main() {
             fi
         fi
     fi
-    export PATH="${HOME}/.local/bin:${PATH}"
+    export PATH="${HOME}/.local/bin:${HOME}/.opencode/bin:${PATH}"
     is_dry && info "dry run: nothing is changed"
+    info "profile $PROFILE: $PROFILE_STEPS"
 
     for step in $STEPS; do
         want "$step" || continue
@@ -535,6 +681,9 @@ main() {
             claude) step_claude ;;
             claude-link) step_claude_link ;;
             config-repo) step_config_repo ;;
+            opencode) step_opencode ;;
+            albert) step_albert ;;
+            albert-vscode) step_albert_vscode ;;
             uv-sync) step_uv_sync ;;
             ownership) step_ownership ;;
         esac

@@ -211,4 +211,97 @@ test_gh_without_sudo_warns() {
     assert_not_called '^apt-get'
 }
 
+test_profile_step_lists() {
+    local out
+    sandbox "${ALL_STUBS[@]}"
+    out="$(in_sandbox bash "$INIT" --dry-run 2>&1)"
+    assert_contains "$out" "profile claude: settings extensions uv git gh shell-env claude claude-link config-repo uv-sync ownership" "default profile"
+    out="$(in_sandbox INIT_PROFILE=none bash "$INIT" --dry-run 2>&1)"
+    assert_contains "$out" "profile none: settings extensions uv git gh shell-env uv-sync ownership" "none"
+    out="$(in_sandbox bash "$INIT" --dry-run INIT_PROFILE=albert 2>&1)"
+    assert_contains "$out" "profile albert: settings extensions uv git gh shell-env opencode albert albert-vscode uv-sync ownership" "albert"
+    out="$(in_sandbox bash "$INIT" --dry-run INIT_PROFILE=albert --only gh,claude 2>&1)"
+    assert_contains "$out" "SKIP  claude: not part of profile albert" "--only outside the profile"
+    in_sandbox INIT_PROFILE=nope bash "$INIT" --dry-run >"$SB/out" 2>&1
+    assert_eq "$?" 2 "unknown profile"
+    assert_contains "$(cat "$SB/out")" "unknown profile 'nope'" "unknown profile message"
+}
+
+test_profile_none_never_touches_claude() {
+    local out
+    sandbox "${ALL_STUBS[@]}"
+    rm "$SB/bin/claude"
+    out="$(in_sandbox INIT_PROFILE=none INIT_CLAUDE_PERSIST_DIR="$SB/home/work/persist" INIT_CONFIG_REPO=owner/repo \
+        ALBERT_API_KEY=dummy bash "$INIT" --dry-run 2>&1)"
+    assert_eq "$?" 0 "dry run"
+    assert_not_contains "$out" ".claude" "dry run mentions ~/.claude"
+    assert_not_contains "$out" "claude.ai" "dry run downloads Claude Code"
+    assert_not_contains "$out" "opencode" "dry run mentions OpenCode"
+    assert_not_contains "$out" "owner/repo" "dry run clones the configuration repository"
+
+    in_sandbox INIT_PROFILE=none INIT_CLAUDE_PERSIST_DIR="$SB/home/work/persist" INIT_CONFIG_REPO=owner/repo \
+        GIT_PERSONAL_ACCESS_TOKEN=dummy ALBERT_API_KEY=dummy bash "$INIT" --strict >"$SB/out" 2>&1
+    assert_eq "$?" 0 "real run: $(cat "$SB/out")"
+    if [ -e "$SB/home/.claude" ] || [ -L "$SB/home/.claude" ] || [ -e "$SB/home/.claude.json" ]; then
+        fail "\$HOME/.claude or \$HOME/.claude.json created"
+    fi
+    [ ! -e "$SB/home/work" ] || fail "persistent or clone directory created"
+    [ ! -e "$SB/home/.config/opencode" ] || fail "OpenCode configuration written"
+    assert_not_called 'claude\.ai|opencode|anthropic\.claude-code|clone'
+    assert_called 'install-extension charliermarsh.ruff'
+}
+
+test_profile_albert_without_key_skips() {
+    local out
+    sandbox "${ALL_STUBS[@]}"
+    out="$(in_sandbox INIT_PROFILE=albert bash "$INIT" --dry-run 2>&1)"
+    assert_eq "$?" 0 "exit status"
+    assert_contains "$out" "SKIP  albert: ALBERT_API_KEY is not set" "skip message"
+    assert_contains "$out" "DRY-RUN: download https://opencode.ai/v2/install and run it with bash --no-modify-path" "OpenCode still installed"
+    assert_contains "$out" "SKIP  albert-vscode: INIT_ALBERT_VSCODE is not 1" "VS Code part is opt-in"
+    assert_not_contains "$out" "claude" "claude steps"
+    assert_not_contains "$out" "anthropic.claude-code" "Claude Code extension"
+}
+
+test_profile_albert_config() {
+    local file out
+    sandbox "${ALL_STUBS[@]}"
+    file="$SB/home/.config/opencode/opencode.json"
+    out="$(in_sandbox ALBERT_API_KEY=dummy-albert-key bash "$INIT" --dry-run --only albert INIT_PROFILE=albert 2>&1)"
+    assert_contains "$out" "model albert/deepseek-v4-flash" "dry run"
+    [ -e "$file" ] && fail "dry run wrote $file"
+
+    in_sandbox ALBERT_API_KEY=dummy-albert-key INIT_OPENCODE_VERSION=1.2.3 \
+        bash "$INIT" --only opencode,albert --strict INIT_PROFILE=albert >"$SB/out" 2>&1
+    assert_eq "$?" 0 "first run: $(cat "$SB/out")"
+    assert_called '^curl .*opencode.ai/v2/install'
+    assert_called '^installer --no-modify-path --version 1.2.3$'
+    assert_eq "$(stat -c %a "$file")" 600 "mode of $file"
+    assert_not_contains "$(cat "$file")" dummy-albert-key "key value on disk"
+    assert_eq "$(jq -r '.providers.albert.env[0]' "$file")" ALBERT_API_KEY "key read from the environment"
+    assert_eq "$(jq -r '.providers.albert.settings.baseURL' "$file")" "https://albert.api.etalab.gouv.fr/v1" "base URL"
+    assert_eq "$(jq -r '.providers.albert.package' "$file")" "@opencode/ai/providers/openai-compatible" "package"
+    assert_eq "$(jq -r '.model' "$file")" albert/deepseek-v4-flash "default model"
+    assert_eq "$(jq -r '.providers.albert.models | keys | join(",")' "$file")" "deepseek-v4-flash,gpt-oss-120b" "models"
+    assert_eq "$(find "$REPO_DIR" -newer "$SB/calls.log" -type f -not -path '*/.git/*')" "" "files written in the repository"
+
+    # A value the user changed is kept; a second run changes nothing.
+    jq '.model = "albert/gpt-oss-120b"' "$file" >"$SB/edited" && cat "$SB/edited" >"$file"
+    in_sandbox ALBERT_API_KEY=dummy-albert-key INIT_ALBERT_MODEL=other bash "$INIT" --only albert --strict INIT_PROFILE=albert >"$SB/out" 2>&1
+    assert_eq "$?" 0 "second run"
+    assert_eq "$(jq -r '.model' "$file")" albert/gpt-oss-120b "user value kept"
+    assert_eq "$(jq -r '.providers.albert.models | has("other")' "$file")" true "INIT_ALBERT_MODEL added to the models"
+}
+
+test_profile_extensions() {
+    sandbox "${ALL_STUBS[@]}"
+    in_sandbox bash "$INIT" --only extensions >/dev/null 2>&1
+    assert_called 'install-extension anthropic.claude-code'
+    : >"$SB/calls.log"
+    in_sandbox INIT_PROFILE=albert INIT_ALBERT_VSCODE=1 bash "$INIT" --only extensions,albert-vscode --strict >"$SB/out" 2>&1
+    assert_eq "$?" 0 "albert extensions: $(cat "$SB/out")"
+    assert_not_called 'install-extension anthropic.claude-code'
+    assert_called 'install-extension sst-dev.opencode$'
+}
+
 run_tests

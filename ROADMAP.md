@@ -11,6 +11,8 @@ first (the repository is public), then `CHANGELOG.md` and `docs/adr/`.
 - Pods execute `main`. Until pull requests #2 and #3 are merged, `main` is still the
   former two-file tree; everything described below lives on the stack
   `feature/harden-init` (#2) then `feature/pod-tools` (#3). Both are reviewed and green.
+  Profiles (`INIT_PROFILE`, ADR 0003) are a third pull request stacked on #3, from
+  `feature/ai-profiles`.
 - Nothing has run on a fresh pod: see the status table in the README for what is
   **vérifié**, **lu** and **non vérifié**.
 
@@ -34,6 +36,26 @@ Start a second service whose init script URL points at the branch under test, wi
 
 Success criterion: the "non vérifié" rows of the README status table become
 "vérifié" with a date, or an issue is opened for each one that fails.
+
+## Phase 4: setup profiles (code done 2026-12-23, needs the owner)
+
+`INIT_PROFILE=none|claude|albert`, see the README and ADR 0003. For each run, start a
+new service whose init URL points at `feature/ai-profiles`, then read the first lines
+of the init log (`[init] profile ...`) and the warning count.
+
+- [ ] **none**: init arguments `INIT_PROFILE=none`. Expect: uv, gh and git set up;
+  `command -v claude opencode` finds nothing; no `~/.claude`, no `~/.config/opencode`;
+  no Claude Code extension in code-server; 0 warnings.
+- [ ] **claude**: init arguments `INIT_PROFILE=claude`, with the variables of action 1
+  below. Expect: the same pod as before profiles existed (`doctor.sh` as in phase 3).
+- [ ] **albert**: init arguments `INIT_PROFILE=albert INIT_ALBERT_VSCODE=1`, Vault
+  secret with `ALBERT_API_KEY`. Expect: `opencode --version` works in a new terminal;
+  `echo ${ALBERT_API_KEY:+set}` prints `set`; `opencode` answers a prompt with the
+  Albert model; the OpenCode extension is listed in code-server. Also one start without
+  the secret: the log shows `SKIP  albert: ALBERT_API_KEY is not set`.
+
+Success criterion: the three boxes ticked, and the Albert and OpenCode rows of the
+README status table dated as vérifié, or an issue for each that fails.
 
 ## Human actions, in order
 

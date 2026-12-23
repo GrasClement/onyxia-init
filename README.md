@@ -16,6 +16,71 @@ https://raw.githubusercontent.com/<owner>/onyxia-init/main/init.sh
 and, in the arguments field, the variables you need as `INIT_NAME=VALUE` words
 (no spaces in values). A variable exported in the pod environment works too.
 
+## Profiles
+
+`INIT_PROFILE` chooses which steps run. The default is `claude`, the behaviour before
+profiles existed, so a service that sets nothing keeps working as before. `--only` and
+`--skip` then narrow the profile's list; a step named in `--only` that is outside the
+profile is reported as `SKIP`. The first lines of every run print the profile and its steps.
+
+| Profile | Steps |
+|---|---|
+| `none` | settings extensions uv git gh shell-env uv-sync ownership |
+| `claude` (default) | settings extensions uv git gh shell-env claude claude-link config-repo uv-sync ownership |
+| `albert` | settings extensions uv git gh shell-env opencode albert albert-vscode uv-sync ownership |
+
+Below, *init URL* and *init arguments* are the two init fields of the service
+configuration, and a *Vault secret* is a secret created under *My secrets* and named in
+the service's Vault field, whose keys the service exports as environment variables (lu,
+image start script; the Albert case is non vérifié). While a branch is under test, put
+the branch name in place of `main` in the URL.
+
+### `none`: development tools only
+
+No AI tool and no AI configuration: no Claude Code, no `~/.claude` link, no
+configuration repository, no OpenCode, and the Claude Code extension is left out of the
+default extension list.
+
+| Setting | Value |
+|---|---|
+| init URL | `https://raw.githubusercontent.com/<owner>/onyxia-init/main/init.sh` |
+| init arguments | `INIT_PROFILE=none` (plus `INIT_UV_SYNC_DIRS=/path/a:/path/b` if wanted) |
+| Vault secret | none needed |
+
+### `claude`: Claude Code and a configuration repository
+
+| Setting | Value |
+|---|---|
+| init URL | `https://raw.githubusercontent.com/<owner>/onyxia-init/main/init.sh` |
+| init arguments | `INIT_PROFILE=claude` (or nothing: it is the default) |
+| Vault secret | `INIT_CONFIG_REPO=owner/name`, `INIT_UV_SYNC_DIRS=/path/a:/path/b`, and `INIT_CLAUDE_PERSIST_DIR=/path` unless the configuration repository's installer makes the `~/.claude` links itself |
+| Git token | saved in the Onyxia account, with read access to the configuration repository |
+
+### `albert`: Albert API through OpenCode
+
+[Albert API](https://ia.numerique.gouv.fr/outils-ia/albert-api/) is the generative AI
+API of the French State, operated by the DINUM, with an OpenAI-compatible interface.
+The profile installs [OpenCode](https://opencode.ai) (a terminal coding agent) and
+declares Albert as its provider in `~/.config/opencode/opencode.json` (mode 600). That
+file names the variable, not the key: OpenCode reads `ALBERT_API_KEY` from the
+environment of the terminal it runs in. Without the variable the `albert` step prints
+`SKIP` and writes nothing; OpenCode is still installed.
+
+| Setting | Value |
+|---|---|
+| init URL | `https://raw.githubusercontent.com/<owner>/onyxia-init/main/init.sh` |
+| init arguments | `INIT_PROFILE=albert` (plus `INIT_ALBERT_VSCODE=1` for the VS Code extension) |
+| Vault secret | `ALBERT_API_KEY=<your key>`, a key created on the Albert playground |
+
+Optional variables: `INIT_ALBERT_MODEL` (default `deepseek-v4-flash`; `gpt-oss-120b`
+is also declared), `INIT_ALBERT_BASE_URL` (default
+`https://albert.api.etalab.gouv.fr/v1`), `INIT_OPENCODE_VERSION`,
+`INIT_ALBERT_VSCODE_EXTENSION` (default `sst-dev.opencode`, from Open VSX).
+
+Then, in a terminal of the pod: `opencode`. Keys already in `opencode.json` win over
+the defaults, as for the code-server settings, so an edited model survives a re-run;
+delete the file to start again from the defaults.
+
 ## What it does at each start
 
 | Step | Action | Variables |
@@ -29,10 +94,13 @@ and, in the arguments field, the variables you need as `INIT_NAME=VALUE` words
 | `claude` | installs Claude Code when missing (official installer) | `INIT_CLAUDE_VERSION` |
 | `claude-link` | links `~/.claude` and `~/.claude.json` into a directory that survives the pod | `INIT_CLAUDE_PERSIST_DIR` |
 | `config-repo` | clones a configuration repository once, runs its installer | `INIT_CONFIG_REPO`, `INIT_CONFIG_DIR`, `INIT_CONFIG_INSTALL` |
+| `opencode` | installs OpenCode when missing (official installer, `--no-modify-path`) | `INIT_OPENCODE_VERSION` |
+| `albert` | Albert provider in `~/.config/opencode/opencode.json`, absent keys only | `ALBERT_API_KEY` (presence only), `INIT_ALBERT_MODEL`, `INIT_ALBERT_BASE_URL` |
+| `albert-vscode` | installs the OpenCode extension in code-server | `INIT_ALBERT_VSCODE=1`, `INIT_ALBERT_VSCODE_EXTENSION` |
 | `uv-sync` | `uv sync --locked` in the listed projects only | `INIT_UV_SYNC_DIRS` (colon-separated) |
 | `ownership` | as root only: `chown` of the files written by this script | `USERNAME`, `GROUPNAME` |
 
-Steps whose variable is unset are skipped. Failures are printed as `WARN` and counted;
+Which steps run depends on the profile (above). Steps whose variable is unset are skipped. Failures are printed as `WARN` and counted;
 the script still exits 0 unless `--strict` is given. `bash init.sh --help` lists the flags
 (`--dry-run`, `--strict`, `--only`, `--skip`).
 
@@ -120,5 +188,15 @@ a pull request with green CI.
 | `install-grobid.sh start`: same command as an instance seen running 0.9.1 on Temurin 21, not started through this script | non vérifié |
 | `register-mcp.sh`: `claude mcp get` exits 1 for an unknown name, 0 for a known one (2.1.354) | vérifié 2026-12-22 |
 | `register-mcp.sh` adding a server for real | non vérifié (stubs only) |
+| Albert API base URL `https://albert.api.etalab.gouv.fr/v1`, OpenAI-compatible `POST /v1/chat/completions` | lu (Albert guide "Coder avec Albert API", its OpenAPI 0.9.8, and the two community setups cited in ADR 0003), 2026-12-23 |
+| `GET /health` answers `{"status":"ok"}`; `GET /v1/models` without a key answers 401 | vérifié 2026-12-23 |
+| A call with a key (`GET /v1/models`, a chat completion) | non vérifié: no key was available |
+| Model ids `deepseek-v4-flash` (code, 131072 tokens, access being restricted to partner administrations) and `gpt-oss-120b` (general, tool calling, 131072 tokens); `openweight-*` aliases may move | lu (Albert guide "Modèles disponibles"), 2026-12-23 |
+| Albert does not serve `/v1/messages` (Anthropic format) nor `/v1/responses`: Claude Code and Codex CLI cannot use it directly | lu (Albert guide), 2026-12-23 |
+| OpenCode installer `https://opencode.ai/v2/install`: installs into `~/.opencode/bin`, accepts `--version` and `--no-modify-path` | lu (installer source), 2026-12-23 |
+| OpenCode reads `~/.config/opencode/opencode.json`; a provider with `package: @opencode/ai/providers/openai-compatible`, `settings.baseURL` and `env: [VAR]` takes its key from `VAR` | lu (OpenCode docs and the Albert guide's OpenCode V2 example), 2026-12-23 |
+| OpenCode talking to Albert from a pod | non vérifié |
+| Terminals opened in code-server see the Vault-exported `ALBERT_API_KEY` | non vérifié |
+| `sst-dev.opencode` on Open VSX (1.0.1, updated 2026-12-02) and working in code-server | lu for the listing (Open VSX API, 2026-12-23); working: non vérifié |
 
 See `CHANGELOG.md`, `ROADMAP.md` and `docs/adr/`.
