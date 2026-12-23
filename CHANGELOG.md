@@ -25,6 +25,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Warning count in the last line; exit 1 with `--strict`.
 - Test suite with stubs (`tests/`), public-repository guard, CI workflow.
 - `AGENTS.md`, `ROADMAP.md`, ADR 0001.
+- `ROADMAP.md` is the handoff: owner actions, decisions with options and a
+  recommendation, next tasks with done criteria, how to resume from a fresh clone.
 
 - `doctor.sh`: read-only check of a pod, exit status is the number of failed checks.
 - `restore-data.sh`: S3 restore with the aws CLI, dry run by default, never deletes,
