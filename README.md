@@ -193,8 +193,8 @@ a pull request with green CI.
 | The service runs `curl <script> \| bash -s -- <args>` after exporting Vault secrets as variables | lu (image start script, 2026-12-22) |
 | The VSCode image runs as a non-root user with passwordless sudo | vérifié 2026-12-22 on a running pod |
 | `init.sh --dry-run` on a running pod changes nothing; the test suite passes | vérifié 2026-12-22 |
-| A complete run of this version at the start of a fresh pod | non vérifié |
-| `gh` works without login through `GH_TOKEN` on a fresh pod | non vérifié |
+| A complete run at the start of a fresh pod (`claude` profile, `INIT_CONFIG_REPO` set): 0 warnings, `~/.claude` linked | vérifié 2026-12-25 |
+| `gh` works without login through `GH_TOKEN` on a fresh pod | vérifié 2026-12-25 (connected Git profile) |
 | `GIT_PERSONAL_ACCESS_TOKEN` can be empty, the token of a connected Git profile being stored in `~/.git-credentials` | vérifié 2026-12-25 on a running pod |
 | Expired `AWS_*` variables win over `~/.aws/credentials`, even with `AWS_PROFILE` set; unsetting them is enough (aws-cli 2.43.7) | vérifié 2026-12-25 |
 | Running as root (`runuser`, narrow `chown`) | non vérifié (stubs only) |
@@ -209,7 +209,7 @@ a pull request with green CI.
 | GROBID fails without the mode fix (it may depend on the extraction tool) | lu |
 | `install-grobid.sh start`: same command as an instance seen running 0.9.1 on Temurin 21, not started through this script | non vérifié |
 | `register-mcp.sh`: `claude mcp get` exits 1 for an unknown name, 0 for a known one (2.1.354) | vérifié 2026-12-22 |
-| `register-mcp.sh` adding a server for real | non vérifié (stubs only) |
+| `register-mcp.sh` adding a server for real, then finding it on a second run (2.1.358, disposable `HOME`, placeholder command) | vérifié 2026-12-25 |
 | Albert API base URL `https://albert.api.etalab.gouv.fr/v1`, OpenAI-compatible `POST /v1/chat/completions` | lu (Albert guide "Coder avec Albert API", its OpenAPI 0.9.8, and the two community setups cited in ADR 0003), 2026-12-23 |
 | `GET /health` answers `{"status":"ok"}`; `GET /v1/models` without a key answers 401 | vérifié 2026-12-23 |
 | A call with a key (`GET /v1/models`, a chat completion) | non vérifié: no key was available |
