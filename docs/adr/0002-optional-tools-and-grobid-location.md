@@ -8,8 +8,10 @@ owner's call.
 Three things a working pod needs are heavy or depend on private names: data restored
 from S3, a GROBID service (about 2 GB, plus a JDK and about 1.5 GB of build cache), and
 an MCP server registration that points into a project directory. On the pod observed,
-GROBID sat on the pod disk and would not survive a restart. The work volume is 20 GB.
-The S3 keys a pod receives expire (about a week, lu).
+GROBID sat on the pod disk and would not survive a restart. The work
+volume was 20 GB; the one of the pod checked on 2026-12-25 is 10 GB, so its size depends
+on the service.
+The S3 keys a pod receives expire (about a week, read).
 
 ## Decision
 
@@ -21,7 +23,7 @@ The S3 keys a pod receives expire (about a week, lu).
 - `restore-data.sh` uses `aws s3 sync` without `--delete`, copies only with `--apply`,
   and prints counts on both sides as the parity reference.
 - `doctor.sh` tests S3 credentials by listing a given prefix, never all buckets: that
-  call timed out with valid keys (vérifié 2026-12-23).
+  call timed out with valid keys (verified 2026-12-23).
 
 ## Alternatives rejected
 
@@ -30,7 +32,7 @@ The S3 keys a pod receives expire (about a week, lu).
 - **GROBID as an archive on S3.** Fast, but unusable once the keys have expired, and one
   more copy to keep in step with the version.
 - **The official container image.** No container runtime is installed in the pod
-  (vérifié 2026-12-23: no docker, podman or nerdctl on the PATH).
+  (verified 2026-12-23: no docker, podman or nerdctl on the PATH).
 - **Starting GROBID from `init.sh`.** It holds about 5 GB of memory (observed) whether
   or not the session needs it.
 - **`mc` for the restore.** Not installed on the image; the aws CLI is, and it reads the

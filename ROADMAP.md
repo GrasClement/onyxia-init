@@ -6,15 +6,15 @@ repository plus variables that only the owner knows.
 This file is the handoff: it is enough to resume from a fresh clone. Read `AGENTS.md`
 first (the repository is public), then `CHANGELOG.md` and `docs/adr/`.
 
-## State (2026-12-23)
+## State (2026-12-25)
 
-- Pods execute `main`. Until pull requests #2 and #3 are merged, `main` is still the
-  former two-file tree; everything described below lives on the stack
-  `feature/harden-init` (#2) then `feature/pod-tools` (#3). Both are reviewed and green.
-  Profiles (`INIT_PROFILE`, ADR 0003) are a third pull request stacked on #3, from
-  `feature/ai-profiles`.
-- Nothing has run on a fresh pod: see the status table in the README for what is
-  **vérifié**, **lu** and **non vérifié**.
+- Pods execute `main`. Everything described below is merged (pull requests #2, #3, #4, #6
+  and #7).
+- The `claude` profile passed on a fresh pod: 0 warnings, `doctor.sh` 0 failed checks. The
+  `none`, `albert` and `datalab` profiles have not been started on a pod yet.
+  `docs/reference/verified-facts.md` says what is **verified**, **read** and **not verified**.
+- The image now ships OpenCode and its extension, and the platform adds a configuration for
+  its LLM service, which changes what `none` and `albert` can expect (phase 4).
 
 ## Phase 1: safe, parametrised start script (done, 2026-12-22)
 
@@ -26,50 +26,54 @@ Success criterion: no identifier in the tree (`tests/check-public.sh`), shellche
 Standalone scripts, run by hand from a clone: `doctor.sh` (read-only checks),
 `restore-data.sh` (S3 restore), `install-grobid.sh`, `register-mcp.sh`.
 
-Success criterion: each has a dry run, stub tests, and a README section; `doctor.sh`
+Success criterion: each has a dry run, stub tests, and a documentation page; `doctor.sh`
 runs on a live pod.
 
-## Phase 3: fresh-pod acceptance (needs the owner)
+## Phase 3: fresh-pod acceptance (`claude` profile passed 2026-12-25)
 
-Start a second service whose init script URL points at the branch under test, with the
-`INIT_*` variables set, then run `doctor.sh`.
+Start a service with the `INIT_*` variables set, then run `doctor.sh`. Done from `main`
+with `INIT_CONFIG_REPO` only; `claude-link` and `uv-sync` were skipped, their variables
+being unset.
 
-Success criterion: the "non vérifié" rows of the README status table become
-"vérifié" with a date, or an issue is opened for each one that fails.
+Success criterion: the "not verified" rows of
+`docs/reference/verified-facts.md` become
+"verified" with a date, or an issue is opened for each one that fails.
 
-## Phase 4: setup profiles (code done 2026-12-23, needs the owner)
+## Phase 4: setup profiles (`none`, `albert` and `datalab` need the owner)
 
-`INIT_PROFILE=none|claude|albert`, see the README and ADR 0003. For each run, start a
-new service whose init URL points at `feature/ai-profiles`, then read the first lines
+`INIT_PROFILE=none|claude|albert|datalab`, see `docs/how-to/configure-a-service.md` and ADR 0003. For
+each run, start a
+new service whose init URL points at `main`, then read the first lines
 of the init log (`[init] profile ...`) and the warning count.
 
 - [ ] **none**: init arguments `INIT_PROFILE=none`. Expect: uv, gh and git set up;
-  `command -v claude opencode` finds nothing; no `~/.claude`, no `~/.config/opencode`;
-  no Claude Code extension in code-server; 0 warnings.
-- [ ] **claude**: init arguments `INIT_PROFILE=claude`, with the variables of action 1
-  below. Expect: the same pod as before profiles existed (`doctor.sh` as in phase 3).
+  `command -v claude` finds nothing; no `~/.claude`; no Claude Code extension in
+  code-server; 0 warnings. OpenCode, its extension and `~/.config/opencode/opencode.jsonc`
+  are there: they come from the image and the platform.
+- [x] **claude** (2026-12-25, default profile, `INIT_CONFIG_REPO` set): the same pod as
+  before profiles existed, `doctor.sh` 0 failed checks.
 - [ ] **albert**: init arguments `INIT_PROFILE=albert INIT_ALBERT_VSCODE=1`, Vault
-  secret with `ALBERT_API_KEY`. Expect: `opencode --version` works in a new terminal;
-  `echo ${ALBERT_API_KEY:+set}` prints `set`; `opencode` answers a prompt with the
-  Albert model; the OpenCode extension is listed in code-server. Also one start without
-  the secret: the log shows `SKIP  albert: ALBERT_API_KEY is not set`.
+  secret with a valid `ALBERT_API_KEY`. Expect: `opencode --version` works in a new
+  terminal; `echo ${ALBERT_API_KEY:+set}` prints `set`;
+  `opencode run "hi"` gets an answer from the Albert model; the OpenCode extension
+  is listed in code-server. Also one start without the secret: the log shows
+  `SKIP  albert: ALBERT_API_KEY is not set`.
+- [ ] **datalab**: init arguments `INIT_PROFILE=datalab`, *AI Assistant* enabled. Expect: the
+  log shows `OK    datalab`; `opencode run "hi"` gets an answer. Best done by following
+  `docs/tutorials/first-service.md` word for word, noting each field name that differs.
 
-Success criterion: the three boxes ticked, and the Albert and OpenCode rows of the
-README status table dated as vérifié, or an issue for each that fails.
+Success criterion: the four boxes ticked, and the Albert and OpenCode rows of
+`docs/reference/verified-facts.md` dated as verified, or an issue for each that fails.
 
 ## Human actions, in order
 
-1. **Set the variables before merging #2.** In the service configuration (init
-   arguments or a Vault secret), set `INIT_CONFIG_REPO=owner/name` and
-   `INIT_UV_SYNC_DIRS=/path/a:/path/b`, plus `INIT_CLAUDE_PERSIST_DIR` if the
-   configuration repository does not create the `~/.claude` link itself. Without them the
-   next pod start skips the configuration clone and `uv sync`: both became opt-in when
-   the private names left this repository.
-2. **Merge #2, then #3** (`gh pr merge 2 --merge --delete-branch`, then the same for 3;
-   GitHub retargets #3 to `main` once the first branch is deleted).
-3. **Run phase 3** on a second service and report which rows fail.
-4. **Renew the pod's S3 keys** before any restore: `restore-data.sh` exits 4 with a
-   hint when they are refused, and `doctor.sh` reports them as FAIL.
+1. **Run `none`, `albert` and `datalab`** (phase 4), each on a new service. The Albert key of
+   the Vault secret, replaced on 2026-12-25, works; only a pod started since then receives it.
+2. **Set `INIT_UV_SYNC_DIRS`** (and `INIT_CLAUDE_PERSIST_DIR` if the configuration
+   repository does not make the `~/.claude` links) if those steps are wanted: they were
+   skipped on 2026-12-25. Several variables go in the same arguments field, separated by
+   one space.
+3. **S3 keys** expire after 7 days: renew them before a later restore.
 
 ## Decisions waiting for the owner
 
@@ -77,7 +81,7 @@ Each has a recommendation; none blocks the merge.
 
 1. **Where the `INIT_*` values live.**
    Options: (a) the init arguments field of the service; (b) a Vault secret, exported
-   as variables before the script runs (lu, from the image's start script); (c) a saved
+   as variables before the script runs (read, from the image's start script); (c) a saved
    service configuration.
    Recommendation: (b) for anything that names a private repository or a path, so it
    never appears in a launch URL; (a) only for flags such as `--strict`.
@@ -100,18 +104,19 @@ Each has a recommendation; none blocks the merge.
    Options: (a) pinned versions only, as now; (b) pinned versions plus sha256 for the uv
    and Claude Code installers, as `install-grobid.sh` already allows for its archives.
    Recommendation: (b) when pods follow a tag, since a pin then changes rarely.
-7. **History rewrite.** Commits older than #2 on `main` carry a non-noreply e-mail
-   address and a private repository name.
-   Options: (a) leave them; (b) rewrite and force-push `main`; (c) recreate the
-   repository from the current tree.
-   Recommendation: (b), after #2 and #3 are merged and with explicit approval for that
-   push; the values stay in forks and caches made before it either way.
+7. **History rewrite.** Done: on 2026-12-25 no commit of `main` holds a personal e-mail
+   address or a private repository name (verified). The pages of old pull requests on GitHub are
+   not covered by a rewrite.
 
 ## Next agent tasks
 
 Each one is a `feature/<name>` branch and a pull request; done means CI green plus the
 criterion given.
 
+- **One-click link in the tutorial.** The launcher accepts the form fields in its URL, for
+  example `init.personalInit=«<url>»` and `autoLaunch=true` (read, code of another project).
+  Done: a link that opens the form filled in for the `datalab` profile, tried on a real
+  account, replaces step 1 of the tutorial.
 - **doctor: skip the link check without a value.** `doctor.sh` reports FAIL when
   `~/.claude` is not a link even without `--persist`, against its own usage text.
   Done: a stub test shows SKIP without the option and FAIL with it.
@@ -121,8 +126,8 @@ criterion given.
 - **grobid: interrupted extraction.** A half-extracted JDK or GROBID tree is taken as
   present on the next run. Done: extraction goes to a temporary directory renamed at the
   end, with a test that simulates the interruption.
-- **Acceptance record.** After the owner's phase 3 run, update the README status table
-  (date each row) and open one issue per failing row. Done: no row is "non vérifié"
+- **Acceptance record.** After the owner's phase 4 runs, update
+  `docs/reference/verified-facts.md` (date each row) and open one issue per failing row. Done: no row is "not verified"
   without an issue.
 - **Decisions 3, 5, 6** once taken: one pull request each, with an ADR when an option
   other than the recommended one is chosen.
@@ -130,10 +135,10 @@ criterion given.
 ## Resuming after the checkout is deleted
 
 This repository holds no data and no state outside git: clone it again and nothing is
-lost. The open work is entirely in the pull requests listed above.
+lost. The open work is the phases and tasks above, plus any open pull request.
 
 - Checks: `bash tests/run.sh`, `bash tests/check-public.sh`, and shellcheck as described
-  in the README. They need no network and never touch the real home.
+  in `CONTRIBUTING.md`. They need no network and never touch the real home.
 - Read-only look at a live pod: `bash doctor.sh` and `bash init.sh --dry-run`.
 - Project data of the other repositories is not here. It is restored with
   `restore-data.sh SOURCE DEST` (dry run unless `--apply`), where the source URI comes
