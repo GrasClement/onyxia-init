@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `gh` works without a login when Onyxia provides the Git token as a connected Git profile
+  (`~/.git-credentials`) instead of `GIT_PERSONAL_ACCESS_TOKEN`.
+- S3 keys renewed in `~/.aws/credentials` win over the expired ones of the pod.
+
 ### Changed
 
 - **Breaking:** `init.sh` no longer names a configuration repository. Set
