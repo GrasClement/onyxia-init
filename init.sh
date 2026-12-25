@@ -310,6 +310,7 @@ step_gh() {
         ok "gh: present"
     fi
     if [ -z "${GH_TOKEN:-}${GIT_PERSONAL_ACCESS_TOKEN:-}" ] &&
+        ! grep -qs '@github\.com' "${HOME}/.git-credentials" &&
         [ ! -s "${XDG_CONFIG_HOME:-$HOME/.config}/gh/hosts.yml" ]; then
         warn "gh: no Git token injected by the platform and no stored login: run 'gh auth login'"
     fi
@@ -345,11 +346,21 @@ if [ -d "${HOME}/.opencode/bin" ]; then
         *) export PATH="${HOME}/.opencode/bin:${PATH}" ;;
     esac
 fi
-# gh without 'gh auth login': reuse the Git token injected by the platform,
-# unless GH_TOKEN is already set or a gh login is stored (a stored login wins).
-if [ -z "${GH_TOKEN:-}" ] && [ -n "${GIT_PERSONAL_ACCESS_TOKEN:-}" ] &&
-    [ ! -s "${XDG_CONFIG_HOME:-$HOME/.config}/gh/hosts.yml" ]; then
-    export GH_TOKEN="${GIT_PERSONAL_ACCESS_TOKEN}"
+# gh without 'gh auth login': reuse the Git token of the platform, unless
+# GH_TOKEN is already set or a gh login is stored (a stored login wins). Onyxia
+# gives it as a variable, or as a Git profile stored in ~/.git-credentials.
+if [ -z "${GH_TOKEN:-}" ] && [ ! -s "${XDG_CONFIG_HOME:-$HOME/.config}/gh/hosts.yml" ]; then
+    if [ -n "${GIT_PERSONAL_ACCESS_TOKEN:-}" ]; then
+        export GH_TOKEN="${GIT_PERSONAL_ACCESS_TOKEN}"
+    elif [ -r "${HOME}/.git-credentials" ]; then
+        GH_TOKEN="$(sed -n 's#^https://[^:/@]*:\([^@]*\)@github\.com/*$#\1#p' "${HOME}/.git-credentials" | head -n 1)"
+        if [ -n "$GH_TOKEN" ]; then export GH_TOKEN; else unset GH_TOKEN; fi
+    fi
+fi
+# S3 keys renewed by hand in ~/.aws/credentials win over the ones the pod was
+# started with, which expire (that file does not survive the pod).
+if grep -qs '^aws_access_key_id' "${HOME}/.aws/credentials"; then
+    unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
 fi
 EOF
     [ -f "$bashrc" ] || : >"$bashrc"

@@ -202,6 +202,24 @@ test_bad_arguments() {
     assert_eq "$(tree_state "$SB/home")" "dir ." "home untouched"
 }
 
+test_platform_git_profile_and_renewed_s3_keys() {
+    local env_sh='. ~/.config/onyxia-init/env.sh'
+    sandbox "${ALL_STUBS[@]}"
+    # Hosts as arguments: check-public.sh would take the whole URL for an e-mail address.
+    printf 'https://u:%s@%s\n' other gitlab.com dummy_tok github.com >"$SB/home/.git-credentials"
+    in_sandbox bash "$INIT" --only gh,shell-env --strict >"$SB/out" 2>&1
+    assert_eq "$?" 0 "no gh warning with a stored Git profile"
+    assert_eq "$(in_sandbox bash -c "$env_sh"'; echo $GH_TOKEN')" dummy_tok "GH_TOKEN from the Git profile"
+    assert_eq "$(in_sandbox GIT_PERSONAL_ACCESS_TOKEN=pat bash -c "$env_sh"'; echo $GH_TOKEN')" pat "the variable wins"
+    printf 'https://u:%s@%s\n' other gitlab.com >"$SB/home/.git-credentials"
+    assert_eq "$(in_sandbox bash -c "$env_sh"'; echo "${GH_TOKEN-unset}"')" unset "another forge is not used"
+    assert_eq "$(in_sandbox AWS_ACCESS_KEY_ID=pod bash -c "$env_sh"'; echo "${AWS_ACCESS_KEY_ID-unset}"')" pod "pod keys kept"
+    mkdir "$SB/home/.aws"
+    printf '[default]\n%s_id = new\n' aws_access_key >"$SB/home/.aws/credentials"
+    assert_eq "$(in_sandbox AWS_ACCESS_KEY_ID=pod \
+        bash -c "$env_sh"'; echo "${AWS_ACCESS_KEY_ID-unset}"')" unset "renewed keys win"
+}
+
 test_gh_without_sudo_warns() {
     local out
     sandbox code-server curl sudo apt-get pgrep

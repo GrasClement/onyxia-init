@@ -16,6 +16,23 @@ https://raw.githubusercontent.com/<owner>/onyxia-init/main/init.sh
 and, in the arguments field, the variables you need as `INIT_NAME=VALUE` words
 (no spaces in values). A variable exported in the pod environment works too.
 
+### First start of a new service
+
+A service has its own work volume: a new service starts with an empty one. The init script
+then redoes everything that can be automated; three things stay manual.
+
+| Automatic at each start | By hand, once per new service |
+|---|---|
+| extensions, `gh`, Claude Code, the configuration repository and its installer (needs `INIT_CONFIG_REPO`), `uv sync` (needs `INIT_UV_SYNC_DIRS`) | `claude` login in the browser |
+| `gh` authentication, from the Git profile connected in the Onyxia account | each project's `.env`, from its `.env.example` |
+| S3 keys, valid 7 days (injected by Onyxia, not by this script) | `uv sync` with the extras a project needs |
+
+With no init argument, the configuration repository and `uv sync` are skipped.
+
+To renew expired S3 keys without a new service: paste the `~/.aws/credentials` script shown by
+Onyxia in a terminal, then open a new terminal, where `env.sh` drops the expired variables.
+Processes already running (notebooks, Claude Code) keep the old keys until restarted.
+
 ## Profiles
 
 `INIT_PROFILE` chooses which steps run. The default is `claude`, the behaviour before
@@ -106,9 +123,12 @@ the script still exits 0 unless `--strict` is given. `bash init.sh --help` lists
 
 Details worth knowing:
 
-- **gh authentication.** `env.sh` exports `GH_TOKEN` from `GIT_PERSONAL_ACCESS_TOKEN`
-  (the Git token saved in the Onyxia account) only when `GH_TOKEN` is unset and no
-  `gh auth login` is stored: a stored login wins. The token value is never written to disk.
+- **gh authentication.** `env.sh` exports `GH_TOKEN` from `GIT_PERSONAL_ACCESS_TOKEN`, else
+  from the github.com entry that Onyxia stores in `~/.git-credentials` for a connected Git
+  profile, only when `GH_TOKEN` is unset and no `gh auth login` is stored: a stored login
+  wins. This script never writes the token to disk.
+- **Renewed S3 keys.** When `~/.aws/credentials` holds keys, `env.sh` unsets the `AWS_*` keys
+  the pod was started with: they would win over that file, even once expired.
   `~/.bashrc` is read by interactive terminals only; a script that needs these variables
   sources `env.sh` itself or is started with `BASH_ENV` pointing at it.
 - **claude-link.** `~/.claude` becomes a link to `INIT_CLAUDE_PERSIST_DIR` and
@@ -175,6 +195,8 @@ a pull request with green CI.
 | `init.sh --dry-run` on a running pod changes nothing; the test suite passes | vérifié 2026-12-22 |
 | A complete run of this version at the start of a fresh pod | non vérifié |
 | `gh` works without login through `GH_TOKEN` on a fresh pod | non vérifié |
+| `GIT_PERSONAL_ACCESS_TOKEN` can be empty, the token of a connected Git profile being stored in `~/.git-credentials` | vérifié 2026-12-25 on a running pod |
+| Expired `AWS_*` variables win over `~/.aws/credentials`, even with `AWS_PROFILE` set; unsetting them is enough (aws-cli 2.43.7) | vérifié 2026-12-25 |
 | Running as root (`runuser`, narrow `chown`) | non vérifié (stubs only) |
 | Version pinning of the uv and Claude Code installers | lu |
 | `doctor.sh` on a running pod (GROBID alive, MCP server found, expired keys reported) | vérifié 2026-12-22 |
