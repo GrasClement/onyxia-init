@@ -8,7 +8,7 @@ REPO_DIR="$(dirname "$TESTS_DIR")"
 export REPO_DIR
 FAILED=0
 REAL_TOOLS="bash sh jq git grep sed cat mkdir mv rm cp ln getent mktemp chmod dirname basename
-readlink date sleep env find sort diff tr head tail wc cmp touch ls cut awk du sha256sum tar unzip zip"
+readlink rmdir date sleep env find sort diff tr head tail wc cmp touch ls cut awk du sha256sum tar gzip unzip"
 
 # sandbox STUB...: creates $SB with home/, bin/ and calls.log; the named stubs
 # are the only commands available besides REAL_TOOLS.

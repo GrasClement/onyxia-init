@@ -53,6 +53,39 @@ Details worth knowing:
 - **Installers.** uv and Claude Code are downloaded to a temporary file and then run.
   A version can be pinned; no checksum is verified.
 
+## Optional tools
+
+Run by hand from a clone; none is part of the start path. Each has `--help`.
+
+| Script | Purpose |
+|---|---|
+| `doctor.sh` | Read-only check of a pod: tools, gh login, `~/.claude` links, MCP server, GROBID, S3 credentials. Exit status is the number of failed checks. |
+| `restore-data.sh` | Copies an S3 prefix into a directory with the aws CLI and the `AWS_*` variables of the pod. |
+| `register-mcp.sh` | Registers an MCP server in Claude Code unless the name already exists. |
+| `install-grobid.sh` | Installs GROBID 0.9.1 and a JDK 21 under a prefix; starts it in the foreground. |
+
+```
+bash doctor.sh --mcp <name> --grobid http://localhost:8070 --s3 "$RESTORE_S3_URI"
+
+bash restore-data.sh "$RESTORE_S3_URI" "$RESTORE_DEST"            # dry run: lists, copies nothing
+bash restore-data.sh --apply "$RESTORE_S3_URI" "$RESTORE_DEST"    # copies, then compares counts
+
+bash register-mcp.sh <name> -- uv run --directory "$PROJECT_DIR" --env-file "$ENV_FILE" <entry-point>
+
+GROBID_PREFIX="$HOME/work/.opt" bash install-grobid.sh install
+GROBID_PREFIX="$HOME/work/.opt" bash install-grobid.sh start
+```
+
+- **Restore.** Never deletes. Refuses a non-empty destination unless `--force`. Prints
+  object count and bytes of the source, then of the destination: keep them as the
+  reference. Exit 4 means the credentials were refused: the ones a pod receives expire
+  (about a week, lu), so restore early in the life of a pod or export fresh ones.
+- **GROBID.** `GROBID_PREFIX` is required on purpose: under the work volume it survives
+  the pod (about 2 GB plus about 1.5 GB of build cache), elsewhere it is rebuilt each
+  time. `install` also makes `pdfalto` and the native libraries executable.
+  The first `start` compiles and needs the network.
+- **MCP.** The command after `--` is stored as given; the env file it names is not read.
+
 ## Test
 
 ```
@@ -76,5 +109,16 @@ a pull request with green CI.
 | `gh` works without login through `GH_TOKEN` on a fresh pod | non vérifié |
 | Running as root (`runuser`, narrow `chown`) | non vérifié (stubs only) |
 | Version pinning of the uv and Claude Code installers | lu |
+| `doctor.sh` on a running pod (GROBID alive, MCP server found, expired keys reported) | vérifié 2026-12-22 |
+| `restore-data.sh`: dry run on eight prefixes, then `--apply` of a 14-object prefix with matching counts, against the platform store with a valid session token (aws-cli 2.43.7) | vérifié 2026-12-23 |
+| `restore-data.sh` exits 4 with the store's `InvalidAccessKeyId` on expired pod keys | vérifié 2026-12-22 |
+| Listing all buckets times out (30 s) with valid keys, listing a prefix answers in 2 s | vérifié 2026-12-23, once |
+| `aws s3 sync --dryrun` creates the empty destination directory | vérifié 2026-12-23 |
+| `install-grobid.sh install` into a scratch prefix: Temurin 21.0.13 from the Adoptium API, 0.9.1 tag archive (401 MB, sha256 `640b3361…86ec9`), 346 MB + 1.7 GB on disk | vérifié 2026-12-22 |
+| After `unzip` of that archive only `lib/lin-64/libwapiti.so` lacks the executable bit; `pdfalto` has it | vérifié 2026-12-22 |
+| GROBID fails without the mode fix (it may depend on the extraction tool) | lu |
+| `install-grobid.sh start`: same command as an instance seen running 0.9.1 on Temurin 21, not started through this script | non vérifié |
+| `register-mcp.sh`: `claude mcp get` exits 1 for an unknown name, 0 for a known one (2.1.354) | vérifié 2026-12-22 |
+| `register-mcp.sh` adding a server for real | non vérifié (stubs only) |
 
 See `CHANGELOG.md`, `ROADMAP.md` and `docs/adr/`.
