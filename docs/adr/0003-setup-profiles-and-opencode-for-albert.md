@@ -1,6 +1,7 @@
 # 0003. Setup profiles, and OpenCode for Albert API
 
-Status: Proposed (2026-12-23). Waiting for the owner's three fresh-pod runs (ROADMAP).
+Status: Proposed (2026-12-23). The `claude` run passed on 2026-12-25; waiting for the
+owner's other runs (ROADMAP). Amended on 2026-12-25, see the end.
 
 ## Context
 
@@ -8,7 +9,7 @@ Status: Proposed (2026-12-23). Waiting for the owner's three fresh-pod runs (ROA
 three kinds of pods: one with no AI tool, one with Claude Code and the private
 configuration repository (the existing behaviour), and one using Albert API, the State's
 generative AI API, which is OpenAI-compatible. Albert does not serve the Anthropic
-`/v1/messages` format (lu, Albert guide), so Claude Code cannot use it directly. Two
+`/v1/messages` format (read, Albert guide), so Claude Code cannot use it directly. Two
 community setups were read: one installs the Pi agent on the same platform and writes
 the key to a file read by `~/.bashrc`; the other is a VS Code extension that plugs Albert
 into GitHub Copilot Chat. The Albert guide "Coder avec Albert API" gives configurations
@@ -51,7 +52,28 @@ for OpenCode, Pi, Cline and Kilo Code.
 ## Consequences
 
 - The owner sets `INIT_PROFILE` per service; nothing changes for services that do not.
-- A terminal that does not see `ALBERT_API_KEY` gets a 401 from Albert (non vérifié that
-  code-server terminals inherit the Vault variables).
+- Terminals of code-server see the Vault variables, `ALBERT_API_KEY` included (verified
+  2026-12-25). This script does not write the key, but the image does, to
+  `/etc/environment`: it is on the pod disk after all.
+- The image now ships OpenCode, and the platform an `opencode.jsonc` for its LLM service
+  (verified 2026-12-25). `none` therefore means that this script adds no AI tool, not that
+  the pod has none.
 - Model ids move with Albert's catalogue; `deepseek-v4-flash` access is being restricted
-  to partner administrations (lu), so `INIT_ALBERT_MODEL` may have to change.
+  to partner administrations (read), so `INIT_ALBERT_MODEL` may have to change.
+
+## Amendment (2026-12-25): the platform's own models
+
+The platform's `opencode.jsonc` is read after `opencode.json`, so its default model won over
+the one of the `albert` step, and prompts meant for Albert went to the platform.
+
+- The `albert` step removes the `model` key of `opencode.jsonc` and keeps its provider.
+  Rejected: naming the model at each call (easily forgotten, and silent when it is); writing
+  the Albert provider into that file (two owners for one file).
+- A fourth profile, `datalab`, is for the platform's models only. It writes nothing: it
+  installs OpenCode if missing and warns when the platform's file is absent. Rejected: using
+  `none` for this, which would leave a disabled *AI Assistant* unnoticed.
+- Rejected: adding Albert under *My account > AI*, which would make the `albert` profile
+  unnecessary. Tried by the owner on 2026-12-25 without success: Onyxia lists the models from the
+  browser (read, its documentation) and the Albert API refuses browser requests (verified
+  2026-12-25: preflight answered 405, no `Access-Control-Allow-Origin`). To reconsider if the
+  Albert API allows them, or if the datalab declares Albert with a fixed model list.

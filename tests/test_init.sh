@@ -311,6 +311,39 @@ test_profile_albert_config() {
     assert_eq "$(jq -r '.providers.albert.models | has("other")' "$file")" true "INIT_ALBERT_MODEL added to the models"
 }
 
+test_profile_albert_wins_over_platform_model() {
+    local platform out
+    sandbox "${ALL_STUBS[@]}"
+    platform="$SB/home/.config/opencode/opencode.jsonc"
+    mkdir -p "$(dirname "$platform")"
+    echo '{"model": "Platform/m", "provider": {"Platform": {"options": {"apiKey": "k"}}}}' >"$platform"
+    out="$(in_sandbox ALBERT_API_KEY=dummy bash "$INIT" --dry-run --only albert INIT_PROFILE=albert 2>&1)"
+    assert_contains "$out" "remove the default model" "dry run"
+    assert_eq "$(jq -r .model "$platform")" Platform/m "dry run changes nothing"
+    in_sandbox ALBERT_API_KEY=dummy bash "$INIT" --only albert --strict INIT_PROFILE=albert >"$SB/out" 2>&1
+    assert_eq "$?" 0 "run: $(cat "$SB/out")"
+    assert_eq "$(jq -r 'has("model")' "$platform")" false "platform default model removed"
+    assert_eq "$(jq -r '.provider.Platform.options.apiKey' "$platform")" k "platform provider kept"
+    out="$(in_sandbox ALBERT_API_KEY=dummy bash "$INIT" --only albert --strict INIT_PROFILE=albert 2>&1)"
+    assert_not_contains "$out" "removed" "second run changes nothing"
+}
+
+test_profile_datalab() {
+    local out before
+    sandbox "${ALL_STUBS[@]}"
+    out="$(in_sandbox INIT_PROFILE=datalab bash "$INIT" --dry-run 2>&1)"
+    assert_contains "$out" "profile datalab: settings extensions uv git gh shell-env opencode datalab uv-sync ownership" "steps"
+    out="$(in_sandbox INIT_PROFILE=datalab bash "$INIT" --only datalab --strict 2>&1)"
+    assert_eq "$?" 1 "no platform configuration"
+    assert_contains "$out" "enable 'AI Assistant'" "hint"
+    mkdir -p "$SB/home/.config/opencode"
+    echo '{"model": "Platform/m"}' >"$SB/home/.config/opencode/opencode.jsonc"
+    before="$(tree_state "$SB/home")"
+    in_sandbox INIT_PROFILE=datalab bash "$INIT" --only datalab --strict >/dev/null 2>&1
+    assert_eq "$?" 0 "platform configuration present"
+    assert_eq "$(tree_state "$SB/home")" "$before" "nothing written"
+}
+
 test_profile_extensions() {
     sandbox "${ALL_STUBS[@]}"
     in_sandbox bash "$INIT" --only extensions >/dev/null 2>&1

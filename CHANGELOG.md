@@ -8,10 +8,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `gh` works without a login when Onyxia provides the Git token as a connected Git profile
   (`~/.git-credentials`) instead of `GIT_PERSONAL_ACCESS_TOKEN`.
-- S3 keys renewed in `~/.aws/credentials` win over the expired ones of the pod.
+- S3 keys renewed in `~/.aws/credentials` win over the expired ones of the pod, and
+  `doctor.sh` and `restore-data.sh` accept them.
+- `albert` profile: Albert is OpenCode's default model even when the platform wrote its own
+  `opencode.jsonc`.
 
 ### Changed
 
+- The documentation follows Diátaxis: the README is an overview, its content moved to
+  `docs/how-to/` and `docs/reference/`, with a map in `docs/README.md`.
+- The documentation, ROADMAP and ADR 0003 record the fresh-pod run of `main` (2026-12-25) and what the
+  platform now provides itself: OpenCode, its extension and their configuration.
 - **Breaking:** `init.sh` no longer names a configuration repository. Set
   `INIT_CONFIG_REPO` (and optionally `INIT_CONFIG_DIR`, `INIT_CONFIG_INSTALL`) in the
   service's init arguments or environment, otherwise the step is skipped.
@@ -26,6 +33,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `datalab` profile: OpenCode with the models of the platform, no key to provide.
+- Tutorial `docs/tutorials/first-service.md`.
+- MIT licence, `CONTRIBUTING.md`.
 - Profiles: `INIT_PROFILE=none|claude|albert` (default `claude`, the former behaviour)
   chooses the steps. `none` installs the development tools only; `albert` installs
   OpenCode and declares Albert API as its provider, reading `ALBERT_API_KEY` from the

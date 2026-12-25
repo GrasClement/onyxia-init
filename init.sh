@@ -26,6 +26,7 @@ then narrow that list:
   none     dev tools only: settings extensions uv git gh shell-env uv-sync ownership
   claude   none + claude claude-link config-repo
   albert   none + opencode albert albert-vscode
+  datalab  none + opencode datalab (the models of the platform, no key to provide)
 
 Steps, in order:
   settings     code-server user settings: defaults fill absent keys only
@@ -41,6 +42,7 @@ Steps, in order:
   albert       OpenCode provider for Albert API  ALBERT_API_KEY (read from the
                environment, never written), INIT_ALBERT_MODEL, INIT_ALBERT_BASE_URL
   albert-vscode  OpenCode extension for code-server  INIT_ALBERT_VSCODE=1
+  datalab      check that the platform configured OpenCode for its own models
   uv-sync      uv sync --locked in each of INIT_UV_SYNC_DIRS (colon-separated)
   ownership    as root only: give the files written here back to $USERNAME
 
@@ -48,7 +50,7 @@ Steps whose variable is unset are skipped.
 EOF
 }
 
-STEPS="settings extensions uv git gh shell-env claude claude-link config-repo opencode albert albert-vscode uv-sync ownership"
+STEPS="settings extensions uv git gh shell-env claude claude-link config-repo opencode albert albert-vscode datalab uv-sync ownership"
 COMMON_STEPS="settings extensions uv git gh shell-env uv-sync ownership"
 PROFILE="${INIT_PROFILE:-claude}"
 PROFILE_STEPS=""
@@ -109,6 +111,7 @@ profile_steps() {
         none) extra="" ;;
         claude) extra="claude claude-link config-repo" ;;
         albert) extra="opencode albert albert-vscode" ;;
+        datalab) extra="opencode datalab" ;;
         *) return 1 ;;
     esac
     for step in $STEPS; do
@@ -539,6 +542,7 @@ step_albert() {
     }
     if is_dry; then
         echo "[init] DRY-RUN: fill absent keys of $file (mode 600) with the Albert provider, model albert/$model"
+        [ -e "${file}c" ] && echo "[init] DRY-RUN: remove the default model of ${file}c"
         return
     fi
     mkdir -p "$dir"
@@ -560,7 +564,27 @@ step_albert() {
     else
         warn "albert: $file is not plain JSON (comments?), left untouched"
     fi
+    # The platform writes opencode.jsonc for its own models. OpenCode reads it after
+    # opencode.json, so its default model would win: drop that key, keep the provider.
+    if [ -s "${file}c" ]; then
+        if ! jq 'if (.model // "" | startswith("albert/")) then . else del(.model) end' "${file}c" >"$tmp" 2>/dev/null; then
+            warn "albert: ${file}c is not plain JSON, its default model may win over Albert"
+        elif [ "$(jq -S . "${file}c")" != "$(jq -S . "$tmp")" ]; then
+            cat "$tmp" >"${file}c"
+            ok "albert: default model of ${file}c removed, Albert is the default"
+        fi
+    fi
     rm -f "$tmp"
+}
+
+# Nothing to write: the platform puts its provider in opencode.jsonc before this script.
+step_datalab() {
+    local file="${HOME}/.config/opencode/opencode.jsonc"
+    if [ -s "$file" ]; then
+        ok "datalab: OpenCode is configured by the platform"
+    else
+        warn "datalab: $file not found: enable 'AI Assistant' in the service configuration"
+    fi
 }
 
 step_albert_vscode() {
@@ -659,7 +683,7 @@ main() {
     check_step_names "$SKIP"
     PROFILE="${INIT_PROFILE:-claude}"
     PROFILE_STEPS="$(profile_steps "$PROFILE")" || {
-        echo "init.sh: unknown profile '$PROFILE' (profiles: none claude albert)" >&2
+        echo "init.sh: unknown profile '$PROFILE' (profiles: none claude albert datalab)" >&2
         exit 2
     }
 
@@ -695,6 +719,7 @@ main() {
             opencode) step_opencode ;;
             albert) step_albert ;;
             albert-vscode) step_albert_vscode ;;
+            datalab) step_datalab ;;
             uv-sync) step_uv_sync ;;
             ownership) step_ownership ;;
         esac
