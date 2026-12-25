@@ -1,9 +1,9 @@
 #!/bin/bash
 # Restores backed-up data from S3 into a local directory with the aws CLI and
-# the credentials found in the environment (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
-# AWS_SESSION_TOKEN, AWS_ENDPOINT_URL). Shows what it would copy unless --apply
-# is given, never deletes anything, and prints object count and size on both
-# sides as the reference for a later comparison.
+# the credentials of the environment (AWS_* variables, which win) or those of
+# ~/.aws/credentials. AWS_ENDPOINT_URL names the store. Shows what it would
+# copy unless --apply is given, never deletes anything, and prints object count
+# and size on both sides as the reference for a later comparison.
 #
 # Usage: restore-data.sh [--apply] [--force] [S3_URI [DEST]]
 #   S3_URI  s3://bucket/prefix   (or RESTORE_S3_URI)
@@ -52,8 +52,9 @@ if ! command -v aws >/dev/null; then
     echo "restore-data.sh: aws CLI not found" >&2
     exit 3
 fi
-if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ]; then
-    echo "restore-data.sh: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set" >&2
+if { [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ]; } &&
+    ! grep -qs '^aws_access_key_id' "${HOME}/.aws/credentials"; then
+    echo "restore-data.sh: no S3 keys, neither in AWS_* variables nor in ~/.aws/credentials" >&2
     exit 3
 fi
 
@@ -63,8 +64,8 @@ trap 'rm -f "$errors"' EXIT
 if ! summary="$(aws s3 ls --recursive --summarize "${URI}/" 2>"$errors" </dev/null | tail -2)"; then
     code="$(sed -n 's/.*(\([A-Za-z0-9.]*\)).*/\1/p' "$errors" | head -1)"
     echo "restore-data.sh: the listing was refused (${code:-no error code})." >&2
-    echo "Pod credentials expire a few days after the service starts: restart the service" >&2
-    echo "or export fresh AWS_* variables, then run this again." >&2
+    echo "Pod credentials expire a few days after the service starts: start a new service" >&2
+    echo "or renew the keys in ~/.aws/credentials, then run this again from a new terminal." >&2
     exit 4
 fi
 objects="$(sed -n 's/.*Total Objects: *//p' <<<"$summary")"

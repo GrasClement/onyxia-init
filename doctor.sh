@@ -114,8 +114,9 @@ else
 fi
 
 if check_tool aws; then
-    if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ]; then
-        fail "s3: AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY is not set"
+    if { [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ]; } &&
+        ! grep -qs '^aws_access_key_id' "${HOME}/.aws/credentials"; then
+        fail "s3: no keys, neither in AWS_* variables nor in ~/.aws/credentials"
     else
         [ -n "${AWS_ENDPOINT_URL:-}" ] || echo "NOTE  s3: AWS_ENDPOINT_URL is not set, the AWS endpoints will be used"
         # Listing a prefix proves the credentials are accepted. Listing all
@@ -126,7 +127,7 @@ if check_tool aws; then
             ok "s3: credentials accepted for the given URI"
         else
             code="$(sed -n 's/.*(\([A-Za-z0-9.]*\)).*/\1/p' <<<"$error" | head -1)"
-            fail "s3: listing refused (${code:-no error code}). Wrong URI, or expired pod credentials: restart the service or export fresh AWS_* variables"
+            fail "s3: listing refused (${code:-no error code}). Wrong URI, or expired pod credentials: start a new service or renew the keys in ~/.aws/credentials"
         fi
     fi
 fi

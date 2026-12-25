@@ -80,13 +80,26 @@ test_restore_apply_and_refusals() {
     assert_eq "$?" 1 "count mismatch"
 }
 
+test_keys_only_in_credentials_file() {
+    local out
+    sandbox uv gh claude curl aws
+    out="$(in_sandbox bash "$REPO_DIR/doctor.sh" --s3 s3://bucket/prefix 2>&1)"
+    assert_contains "$out" "FAIL  s3: no keys" "doctor without keys"
+    mkdir "$SB/home/.aws"
+    printf '[default]\n%s_id = new\n' aws_access_key >"$SB/home/.aws/credentials"
+    out="$(in_sandbox bash "$REPO_DIR/doctor.sh" --s3 s3://bucket/prefix 2>&1)"
+    assert_contains "$out" "OK    s3: credentials accepted" "doctor with renewed keys"
+    in_sandbox bash "$REPO_DIR/restore-data.sh" s3://bucket/prefix "$SB/dest" >/dev/null 2>&1
+    assert_eq "$?" 0 "restore with renewed keys"
+}
+
 test_restore_error_cases() {
     local out
     sandbox aws
     out="$(in_sandbox "${AWS_VARS[@]}" STUB_AWS_MODE=expired bash "$REPO_DIR/restore-data.sh" s3://bucket/prefix "$SB/dest" 2>&1)"
     assert_eq "$?" 4 "expired credentials"
     assert_contains "$out" "InvalidAccessKeyId" "error code shown"
-    assert_contains "$out" "restart the service" "renewal hint"
+    assert_contains "$out" "start a new service" "renewal hint"
     assert_not_called '^aws s3 sync'
 
     in_sandbox AWS_ACCESS_KEY_ID=id bash "$REPO_DIR/restore-data.sh" s3://bucket/prefix "$SB/dest" >/dev/null 2>&1
