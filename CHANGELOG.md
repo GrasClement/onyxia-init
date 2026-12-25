@@ -20,6 +20,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Profiles: `INIT_PROFILE=none|claude|albert` (default `claude`, the former behaviour)
+  chooses the steps. `none` installs the development tools only; `albert` installs
+  OpenCode and declares Albert API as its provider, reading `ALBERT_API_KEY` from the
+  environment. ADR 0003.
+- Steps `opencode`, `albert` and `albert-vscode` (OpenCode extension, opt-in with
+  `INIT_ALBERT_VSCODE=1`); `env.sh` puts `~/.opencode/bin` on the `PATH` when it exists.
+- The Claude Code extension is in the default extension list of the `claude` profile only.
 - `--dry-run`, `--strict`, `--only`, `--skip`, `--help` and `INIT_NAME=VALUE` arguments.
 - `claude-link` step: links `~/.claude` and `~/.claude.json` into `INIT_CLAUDE_PERSIST_DIR`.
 - Warning count in the last line; exit 1 with `--strict`.
